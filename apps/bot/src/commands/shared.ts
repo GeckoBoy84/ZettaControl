@@ -66,7 +66,8 @@ export async function accessibleServers(actor: Actor, budgetMs = AUTOCOMPLETE_BU
 }
 
 export function serverChoiceName(panel: PanelRow, server: ServerSummary, showPanel: boolean): string {
-	return truncate(showPanel ? `${server.name} (${panel.name})` : server.name, 100);
+	const owner = panel.scope === 'guild' ? 'this server' : 'personal';
+	return truncate(showPanel ? `${server.name} (${panel.name}, ${owner})` : server.name, 100);
 }
 
 /** Servers the user can see on any panel here, filtered by what they typed. */
