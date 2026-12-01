@@ -5,6 +5,7 @@ import { ALL_SERVERS, panels, statusBoards } from '../db/schema.ts';
 import type { Command } from '../interactions.ts';
 import { managedPanels, resolveActor } from '../lib/access.ts';
 import { assertBotCan, POST_PERMISSIONS, requireBotMember } from '../lib/bot-permissions.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { truncate } from '../lib/format.ts';
 import { MAX_SERVERS_PER_PANEL, updateBoard } from '../lib/monitor.ts';
 import { clientFor } from '../lib/panels.ts';
@@ -93,6 +94,14 @@ export const statusCommand: Command = {
 					.values({ guildId: guild.id, channelId: channel.id, messageId: message.id, panelId: panel.id, serverId, createdBy: actor.userId })
 					.returning();
 				if (board) await updateBoard(board);
+				recordAudit({
+					guildId: guild.id,
+					panel,
+					serverId: serverId === ALL_SERVERS ? undefined : serverId,
+					userId: actor.userId,
+					action: 'status.add',
+					detail: `${server ? server.name : 'All servers'} in <#${channel.id}>`,
+				});
 
 				await interaction.editReply({
 					embeds: [
@@ -134,6 +143,15 @@ export const statusCommand: Command = {
 				if (!actor.isManager && board.createdBy !== actor.userId) throw new UserFacingError('Only panel managers or whoever posted the board can remove it.');
 
 				await db.delete(statusBoards).where(eq(statusBoards.id, board.id));
+				const [panel] = await db.select().from(panels).where(eq(panels.id, board.panelId)).limit(1);
+				recordAudit({
+					guildId: actor.guildId,
+					panel,
+					serverId: board.serverId === ALL_SERVERS ? undefined : board.serverId,
+					userId: actor.userId,
+					action: 'status.remove',
+					detail: `${board.serverId === ALL_SERVERS ? 'All servers' : 'One server'} in <#${board.channelId}>`,
+				});
 				const channel = await interaction.client.channels.fetch(board.channelId).catch(() => null);
 				if (channel?.isTextBased() && !channel.isDMBased()) await channel.messages.delete(board.messageId).catch(() => undefined);
 				await interaction.reply({ flags: MessageFlags.Ephemeral, embeds: [embed().setDescription('Status board removed.')] });

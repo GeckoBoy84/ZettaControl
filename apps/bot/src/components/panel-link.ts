@@ -17,6 +17,7 @@ import { db } from '../db/client.ts';
 import { panels } from '../db/schema.ts';
 import { emit, getHook } from '../hooks.ts';
 import { customId, type ComponentHandler } from '../interactions.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { encryptSecret } from '../lib/crypto.ts';
 import { truncate } from '../lib/format.ts';
 import { assertPublicUrl } from '../lib/network.ts';
@@ -139,9 +140,11 @@ export async function savePanel(options: SavePanelOptions): Promise<EmbedBuilder
 				createdBy: options.createdBy,
 			})
 			.onConflictDoNothing()
-			.returning({ id: panels.id });
-		if (inserted.length > 0) {
+			.returning();
+		const [row] = inserted;
+		if (row) {
 			name = candidate;
+			recordAudit({ panel: row, userId: options.createdBy, action: 'panel.link', detail: `${row.name}: ${row.url} as ${row.panelUsername}` });
 			break;
 		}
 	}

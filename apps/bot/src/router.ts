@@ -13,6 +13,7 @@ import { statsCommand } from './commands/stats.ts';
 import { statusCommand } from './commands/status.ts';
 import { tutorialCommand } from './commands/tutorial.ts';
 import { adminHandler } from './components/admin.ts';
+import { auditHandler } from './components/audit.ts';
 import { backupsHandler } from './components/backups.ts';
 import { consoleHandler } from './components/console.ts';
 import { databasesHandler } from './components/databases.ts';
@@ -57,6 +58,7 @@ const componentHandlers: ComponentHandler[] = [
 	tutorialHandler,
 	feedbackHandler,
 	adminHandler,
+	auditHandler,
 ];
 
 const commandsByName = new Map(commands.map((command) => [command.data.name, command]));

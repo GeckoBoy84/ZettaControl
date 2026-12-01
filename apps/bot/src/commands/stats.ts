@@ -5,6 +5,7 @@ import { panels, panelStatsBoards } from '../db/schema.ts';
 import type { Command } from '../interactions.ts';
 import { resolveActor } from '../lib/access.ts';
 import { assertBotCan, POST_PERMISSIONS, requireBotMember } from '../lib/bot-permissions.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { truncate } from '../lib/format.ts';
 import { updateStatsBoard } from '../lib/panel-stats.ts';
 import { adminClientFor, hasAdminKey } from '../lib/panels.ts';
@@ -108,6 +109,13 @@ export const statsCommand: Command = {
 					})
 					.returning();
 				if (board) await updateStatsBoard(board);
+					recordAudit({
+						guildId: guild.id,
+						panel,
+						userId: actor.userId,
+						action: 'stats.add',
+						detail: `${panel.name} in <#${channel.id}>${alertChannel ? `, alerts in <#${alertChannel.id}>` : ''}`,
+					});
 
 				await interaction.editReply({
 					allowedMentions: { parse: [] },
@@ -151,6 +159,14 @@ export const statsCommand: Command = {
 				if (!actor.isManager && board.createdBy !== actor.userId) throw new UserFacingError('Only panel managers or whoever posted the board can remove it.');
 
 				await db.delete(panelStatsBoards).where(eq(panelStatsBoards.id, board.id));
+				const [panel] = await db.select().from(panels).where(eq(panels.id, board.panelId)).limit(1);
+				recordAudit({
+					guildId: actor.guildId,
+					panel,
+					userId: actor.userId,
+					action: 'stats.remove',
+					detail: `${panel?.name ?? 'Unlinked panel'} in <#${board.channelId}>`,
+				});
 				const channel = await interaction.client.channels.fetch(board.channelId).catch(() => null);
 				if (channel?.isTextBased() && !channel.isDMBased()) await channel.messages.delete(board.messageId).catch(() => undefined);
 				await interaction.reply({ flags: MessageFlags.Ephemeral, embeds: [embed().setDescription('Panel stats board removed.')] });

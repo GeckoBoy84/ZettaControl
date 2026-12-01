@@ -39,7 +39,7 @@ export const filesHandler: ComponentHandler = {
 				const file = path();
 				await answerPrivately(interaction, async () => {
 					const url = await ctx.client.getFileDownloadUrl(serverId, file);
-						recordAudit(ctx.panel, serverId, interaction.user.id, 'file.download', file);
+					recordAudit({ panel: ctx.panel, serverId, userId: interaction.user.id, action: 'file.download', detail: file });
 					return `[Download ${truncate(file, 200)}](${url})\nThe link only works for a short time. Do not share it.`;
 				});
 				return;
@@ -67,8 +67,9 @@ export const filesHandler: ComponentHandler = {
 				const file = path();
 				const content = interaction.fields.getTextInputValue('content');
 				await updateMessage(interaction, async () => {
+					const before = await loadFile(ctx, file).then((preview) => preview.content, () => null);
 					await ctx.client.writeFile(serverId, file, content);
-						recordAudit(ctx.panel, serverId, interaction.user.id, 'file.save', file);
+					recordAudit({ panel: ctx.panel, serverId, userId: interaction.user.id, action: 'file.save', detail: file, before, after: content });
 					return renderFile(ctx, file, `✅ Saved by <@${interaction.user.id}>.`);
 				});
 				return;

@@ -1,10 +1,12 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, type InteractionReplyOptions } from 'discord.js';
 import { randomUUID } from 'node:crypto';
+import { and, eq } from 'drizzle-orm';
 import { zettako } from '../brand.ts';
 import { db } from '../db/client.ts';
 import { ACCESS_LEVELS, ALL_SERVERS, panels, roleGrants, type AccessLevel, type PanelRow } from '../db/schema.ts';
 import { emit } from '../hooks.ts';
 import { customId, type ComponentHandler } from '../interactions.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { ACCESS_LEVEL_DESCRIPTIONS, ACCESS_LEVEL_LABELS, managedPanels, resolveActor } from '../lib/access.ts';
 import { decryptSecret, encryptSecret } from '../lib/crypto.ts';
 import { findCopies, unlinkPanel } from '../lib/panel-copies.ts';
@@ -32,10 +34,24 @@ export async function grantRole(panel: PanelRow, { roleId, level, serverId }: Gr
 	// Checking the server exists also gives a friendly name for /access list.
 	const serverName = serverId === ALL_SERVERS ? null : (await clientFor(panel).getServer(serverId)).name;
 
+	const [existing] = await db
+		.select({ level: roleGrants.level })
+		.from(roleGrants)
+		.where(and(eq(roleGrants.panelId, panel.id), eq(roleGrants.roleId, roleId), eq(roleGrants.serverId, serverId)))
+		.limit(1);
 	await db
 		.insert(roleGrants)
 		.values({ panelId: panel.id, roleId, serverId, serverName, level, createdBy })
 		.onConflictDoUpdate({ target: [roleGrants.panelId, roleGrants.roleId, roleGrants.serverId], set: { level, serverName } });
+	recordAudit({
+		panel,
+		serverId: serverId === ALL_SERVERS ? undefined : serverId,
+		userId: createdBy,
+		action: 'access.grant',
+		detail: `<@&${roleId}> on ${serverId === ALL_SERVERS ? 'all servers' : (serverName ?? serverId)}`,
+		before: existing ? ACCESS_LEVEL_LABELS[existing.level] : 'No access',
+		after: ACCESS_LEVEL_LABELS[level],
+	});
 
 	return `<@&${roleId}> now has **${ACCESS_LEVEL_LABELS[level]}** access (${ACCESS_LEVEL_DESCRIPTIONS[level]}) to ${grantTarget({ serverId, serverName })} on **${panel.name}**.`;
 }
@@ -72,6 +88,7 @@ export async function copyToGuild(source: PanelRow, guildId: string, createdBy: 
 	}
 
 	emit('onPanelLinked', { kind: copy.kind, scope: 'guild', isZettako: copy.url === zettako.panelUrl });
+	recordAudit({ panel: copy, userId: createdBy, action: 'panel.copy', detail: `${copy.name}: ${copy.url} as ${copy.panelUsername}` });
 	return copy;
 }
 
@@ -171,8 +188,8 @@ export const panelCopyHandler: ComponentHandler = {
 			});
 		} else if (action === 'remove') {
 			const copies = args[0] === 'all' ? await findCopies(source) : [];
-			for (const copy of copies) await unlinkPanel(copy);
-			await unlinkPanel(source);
+			for (const copy of copies) await unlinkPanel(copy, interaction.user.id);
+			await unlinkPanel(source, interaction.user.id);
 
 			const text =
 				args[0] === 'all'

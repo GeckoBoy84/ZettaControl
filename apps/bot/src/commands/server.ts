@@ -87,7 +87,7 @@ export const serverCommand: Command = {
 				const action = interaction.options.getString('action', true) as PowerAction;
 				const server = await client.getServer(serverId);
 				await client.power(serverId, action);
-				recordAudit(panel, serverId, interaction.user.id, 'power', action);
+				recordAudit({ panel, serverId, userId: interaction.user.id, action: 'power', detail: action });
 				await interaction.editReply({ embeds: [embed().setDescription(`${POWER_LABELS[action]} signal sent to **${server.name}**.`)] });
 				return;
 			}
@@ -95,7 +95,7 @@ export const serverCommand: Command = {
 				const command = interaction.options.getString('command', true);
 				const server = await client.getServer(serverId);
 				await client.sendCommand(serverId, command);
-				recordAudit(panel, serverId, interaction.user.id, 'command', command);
+				recordAudit({ panel, serverId, userId: interaction.user.id, action: 'command', detail: command });
 				await interaction.editReply({ embeds: [embed().setDescription(`Sent to **${server.name}**:\n\`\`\`\n${command}\n\`\`\``)] });
 				return;
 			}

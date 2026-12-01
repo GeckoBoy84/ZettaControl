@@ -40,8 +40,9 @@ export const startupHandler: ComponentHandler = {
 				if (!interaction.isModalSubmit()) return;
 				const value = interaction.fields.getTextInputValue('value');
 				await updateMessage(interaction, async () => {
+					const before = (await ctx.client.listStartupVariables(serverId).catch(() => [])).find((row) => row.key === key)?.value ?? null;
 					await ctx.client.setStartupVariable(serverId, key, value);
-						recordAudit(ctx.panel, serverId, interaction.user.id, 'startup.set', key);
+					recordAudit({ panel: ctx.panel, serverId, userId: interaction.user.id, action: 'startup.set', detail: key, before, after: value });
 					return renderStartup(ctx, `✅ \`${key}\` updated by <@${interaction.user.id}>. Restart the server to use it.`);
 				});
 				return;

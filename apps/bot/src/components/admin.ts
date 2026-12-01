@@ -7,6 +7,7 @@ import { panels, type PanelRow } from '../db/schema.ts';
 import type { ComponentHandler } from '../interactions.ts';
 import { managedPanels, resolveActor } from '../lib/access.ts';
 import { adminCall, requireAdminPanel } from '../lib/admin.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { encryptSecret } from '../lib/crypto.ts';
 import { collectSnapshot } from '../lib/panel-snapshot.ts';
 import { adminKeyAad, forgetClient } from '../lib/panels.ts';
@@ -21,7 +22,7 @@ async function saveKey(interaction: ModalSubmitInteraction, panelId: string): Pr
 
 	const key = interaction.fields.getTextInputValue('key').trim();
 	if (!key) {
-		await setKey(panel, null);
+		await setKey(panel, null, interaction.user.id);
 		const after = panel.kind === 'calagopus' ? 'Admin tools now use the linked key.' : 'Admin tools and stats boards for it stop until a new key is set.';
 		await interaction.editReply({ embeds: [embed().setDescription(`Removed the admin key for **${panel.name}**. ${after}`)] });
 		return;
@@ -30,7 +31,7 @@ async function saveKey(interaction: ModalSubmitInteraction, panelId: string): Pr
 	const { totals } = await validateAdminKey(panel.kind, { url: panel.url, apiKey: key, userAgent: `${brand.name} (+${brand.source})` }).catch((error: unknown) => {
 		throw new UserFacingError(describeAdminError(error));
 	});
-	await setKey(panel, encryptSecret(key, adminKeyAad(panel.id)));
+	await setKey(panel, encryptSecret(key, adminKeyAad(panel.id)), interaction.user.id);
 	await interaction.editReply({
 		embeds: [
 			embed().setDescription(
@@ -44,9 +45,17 @@ async function saveKey(interaction: ModalSubmitInteraction, panelId: string): Pr
 	});
 }
 
-async function setKey(panel: PanelRow, adminKeyEncrypted: string | null): Promise<void> {
+async function setKey(panel: PanelRow, adminKeyEncrypted: string | null, userId: string): Promise<void> {
 	await db.update(panels).set({ adminKeyEncrypted, updatedAt: new Date() }).where(eq(panels.id, panel.id));
 	forgetClient(panel.id);
+	// Only whether a separate key is set is logged, never the key.
+	recordAudit({
+		panel,
+		userId,
+		action: 'admin.key',
+		before: panel.adminKeyEncrypted ? 'Separate admin key set' : 'No separate admin key',
+		after: adminKeyEncrypted ? 'Separate admin key set' : 'No separate admin key',
+	});
 }
 
 export const adminHandler: ComponentHandler = {
@@ -83,6 +92,14 @@ export const adminHandler: ComponentHandler = {
 					const suspend = action === 'suspend';
 					await adminCall(() => admin.setServerSuspended(picked, suspend));
 					const server = await adminCall(() => admin.getServer(picked));
+					recordAudit({
+						panel,
+						userId: interaction.user.id,
+						action: 'admin.server',
+						detail: `${suspend ? 'Suspended' : 'Unsuspended'} ${server.name}`,
+						before: suspend ? 'Active' : 'Suspended',
+						after: suspend ? 'Suspended' : 'Active',
+					});
 					return renderAdminServer(panel, admin, server, { notice: suspend ? `⛔ Suspended by ${by}.` : `✅ Unsuspended by ${by}.` });
 				});
 				return;
@@ -95,6 +112,7 @@ export const adminHandler: ComponentHandler = {
 				await updateMessage(interaction, async () => {
 					await adminCall(() => admin.reinstallServer(picked));
 					const server = await adminCall(() => admin.getServer(picked));
+					recordAudit({ panel, userId: interaction.user.id, action: 'admin.server', detail: `Reinstalled ${server.name}` });
 					return renderAdminServer(panel, admin, server, { notice: `♻️ Reinstall started by ${by}.` });
 				});
 				return;
@@ -113,6 +131,14 @@ export const adminHandler: ComponentHandler = {
 					const suspend = action === 'ususpend';
 					await adminCall(() => admin.setUserSuspended(picked, suspend));
 					const user = await adminCall(() => admin.getUser(picked));
+					recordAudit({
+						panel,
+						userId: interaction.user.id,
+						action: 'admin.user',
+						detail: `${suspend ? 'Suspended' : 'Unsuspended'} panel user ${user.username}`,
+						before: suspend ? 'Active' : 'Suspended',
+						after: suspend ? 'Suspended' : 'Active',
+					});
 					return renderAdminUser(panel, admin, user, suspend ? `⛔ Suspended by ${by}.` : `✅ Unsuspended by ${by}.`);
 				});
 				return;

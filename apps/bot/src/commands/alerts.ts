@@ -6,6 +6,7 @@ import { ALL_SERVERS, alertRules, panels, type AlertEvent, type AlertRuleRow } f
 import type { Command } from '../interactions.ts';
 import { managedPanels, resolveActor } from '../lib/access.ts';
 import { assertBotCan, POST_PERMISSIONS, requireBotMember } from '../lib/bot-permissions.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { truncate } from '../lib/format.ts';
 import { clientFor } from '../lib/panels.ts';
 import { embed, UserFacingError } from '../lib/replies.ts';
@@ -136,6 +137,14 @@ export const alertsCommand: Command = {
 					})
 					.returning();
 				if (!rule) throw new Error('Alert rule insert returned nothing');
+					recordAudit({
+						guildId: guild.id,
+						panel,
+						serverId: serverId === ALL_SERVERS ? undefined : serverId,
+						userId: actor.userId,
+						action: 'alert.add',
+						detail: describeRule(rule, panel.name),
+					});
 
 				const notes = [
 					events.includes('crash') && !client.capabilities.crashLogs
@@ -175,6 +184,15 @@ export const alertsCommand: Command = {
 				if (!rule) throw new UserFacingError('Pick an alert rule from the list.');
 				if (!actor.isManager && rule.createdBy !== actor.userId) throw new UserFacingError('Only panel managers or whoever added the rule can remove it.');
 				await db.delete(alertRules).where(eq(alertRules.id, rule.id));
+				const [panel] = await db.select().from(panels).where(eq(panels.id, rule.panelId)).limit(1);
+				recordAudit({
+					guildId: actor.guildId,
+					panel,
+					serverId: rule.serverId === ALL_SERVERS ? undefined : rule.serverId,
+					userId: actor.userId,
+					action: 'alert.remove',
+					detail: describeRule(rule, panel?.name ?? 'Unlinked panel'),
+				});
 				await interaction.reply({ flags: MessageFlags.Ephemeral, embeds: [embed().setDescription('Alert rule removed.')] });
 				return;
 			}

@@ -38,7 +38,7 @@ export const databasesHandler: ComponentHandler = {
 			case 'reveal':
 				await answerPrivately(interaction, async () => {
 					const password = await ctx.client.getDatabasePassword(serverId, databaseId);
-					recordAudit(ctx.panel, serverId, interaction.user.id, 'database.reveal', databaseId);
+					recordAudit({ panel: ctx.panel, serverId, userId: interaction.user.id, action: 'database.reveal', detail: databaseId });
 					return passwordText(password);
 				});
 				return;
@@ -51,7 +51,7 @@ export const databasesHandler: ComponentHandler = {
 				let password: string | null = null;
 				await updateMessage(interaction, async () => {
 					password = await ctx.client.rotateDatabasePassword(serverId, databaseId);
-						recordAudit(ctx.panel, serverId, interaction.user.id, 'database.rotate', databaseId);
+					recordAudit({ panel: ctx.panel, serverId, userId: interaction.user.id, action: 'database.rotate', detail: databaseId });
 					return renderDatabase(ctx, databaseId);
 				});
 				await interaction.followUp({ flags: MessageFlags.Ephemeral, embeds: [embed().setDescription(`🔑 New password set.\n${passwordText(password)}`)] });

@@ -47,7 +47,7 @@ export const backupsHandler: ComponentHandler = {
 			case 'create':
 				await updateMessage(interaction, async () => {
 					const backup = await ctx.client.createBackup(serverId);
-					recordAudit(ctx.panel, serverId, interaction.user.id, 'backup.create', backup.name);
+					recordAudit({ panel: ctx.panel, serverId, userId: interaction.user.id, action: 'backup.create', detail: backup.name });
 					return renderBackups(ctx, `⏳ Started **${backup.name}**, requested by <@${interaction.user.id}>. Press Refresh to follow it.`);
 				});
 				return;
@@ -55,7 +55,7 @@ export const backupsHandler: ComponentHandler = {
 			case 'download':
 				await answerPrivately(interaction, async () => {
 					const url = await ctx.client.getBackupDownloadUrl(serverId, backupId);
-						recordAudit(ctx.panel, serverId, interaction.user.id, 'backup.download');
+					recordAudit({ panel: ctx.panel, serverId, userId: interaction.user.id, action: 'backup.download' });
 					return `[Download the backup](${url})\nThe link only works for a short time. Do not share it.`;
 				});
 				return;
@@ -69,7 +69,7 @@ export const backupsHandler: ComponentHandler = {
 				await updateMessage(interaction, async () => {
 					const backup = await findBackup(ctx, backupId);
 					await ctx.client.restoreBackup(serverId, backup.id);
-					recordAudit(ctx.panel, serverId, interaction.user.id, 'backup.restore', backup.name);
+					recordAudit({ panel: ctx.panel, serverId, userId: interaction.user.id, action: 'backup.restore', detail: backup.name });
 					return renderBackups(ctx, `♻️ Restoring **${backup.name}**, requested by <@${interaction.user.id}>.`);
 				});
 				return;
@@ -78,7 +78,7 @@ export const backupsHandler: ComponentHandler = {
 				await updateMessage(interaction, async () => {
 					const backup = await findBackup(ctx, backupId);
 					await ctx.client.deleteBackup(serverId, backup.id);
-					recordAudit(ctx.panel, serverId, interaction.user.id, 'backup.delete', backup.name);
+					recordAudit({ panel: ctx.panel, serverId, userId: interaction.user.id, action: 'backup.delete', detail: backup.name });
 					return renderBackups(ctx, `🗑️ Deleted **${backup.name}**.`);
 				});
 				return;

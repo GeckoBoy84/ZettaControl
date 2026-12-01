@@ -6,6 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../db/client.ts';
 import { panels, type PanelRow } from '../db/schema.ts';
 import { emit } from '../hooks.ts';
+import { recordAudit } from './audit.ts';
 import { decryptSecret } from './crypto.ts';
 import { forgetClient } from './panels.ts';
 
@@ -28,8 +29,9 @@ export async function findCopies(source: PanelRow): Promise<PanelRow[]> {
 }
 
 /** Deletes a panel. Role grants, consoles, status boards and alerts go with it (cascade). */
-export async function unlinkPanel(panel: PanelRow): Promise<void> {
+export async function unlinkPanel(panel: PanelRow, userId: string): Promise<void> {
 	await db.delete(panels).where(eq(panels.id, panel.id));
 	forgetClient(panel.id);
+	recordAudit({ panel, userId, action: 'panel.unlink', detail: `${panel.name}: ${panel.url} as ${panel.panelUsername}` });
 	emit('onPanelUnlinked', { kind: panel.kind, scope: panel.scope });
 }

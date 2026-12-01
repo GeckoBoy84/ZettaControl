@@ -90,7 +90,7 @@ export const panelCommand: Command = {
 					return;
 				}
 
-				await unlinkPanel(panel);
+				await unlinkPanel(panel, actor.userId);
 				await interaction.reply({
 					flags: MessageFlags.Ephemeral,
 					embeds: [embed().setDescription(`Unlinked **${panel.name}** and deleted its stored key and role access. You may also want to delete the key on the panel itself.`)],

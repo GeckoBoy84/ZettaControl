@@ -173,24 +173,33 @@ export const panelStatsBoards = pgTable(
 	(table) => [index('panel_stats_boards_guild_idx').on(table.guildId)],
 );
 
-/** What people did on a server panel's game servers, for managers to review. See lib/audit.ts. */
+/**
+ * What people did with a Discord server's panels, for its managers to review. See lib/audit.ts.
+ * Not tied to the panels table by a foreign key and names are copied in, so the history
+ * survives a panel being unlinked.
+ */
 export const auditLog = pgTable(
 	'audit_log',
 	{
 		id: uuid('id').primaryKey().defaultRandom(),
-		panelId: uuid('panel_id')
-			.notNull()
-			.references(() => panels.id, { onDelete: 'cascade' }),
-		/** Panel server ID the action was on. */
-		serverId: text('server_id').notNull(),
+		/** The Discord server whose managers can read this entry. */
+		guildId: text('guild_id').notNull(),
+		panelId: uuid('panel_id'),
+		panelName: text('panel_name'),
+		/** Panel server ID the action was on, null for actions on the panel or the Discord server. */
+		serverId: text('server_id'),
+		serverName: text('server_name'),
 		userId: text('user_id').notNull(),
-		/** See AuditAction in lib/audit.ts. */
+		/** See AUDIT_ACTIONS in lib/audit.ts. */
 		action: text('action').notNull(),
-		/** What exactly: the power action, command, file path or backup name. Never secrets or file contents. */
+		/** What exactly: the power action, command, file path or backup name. */
 		detail: text('detail'),
+		/** The old and new value for changes, for example a file or a startup variable. */
+		before: text('before'),
+		after: text('after'),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 	},
-	(table) => [index('audit_log_panel_idx').on(table.panelId, table.createdAt), index('audit_log_created_idx').on(table.createdAt)],
+	(table) => [index('audit_log_guild_idx').on(table.guildId, table.createdAt), index('audit_log_created_idx').on(table.createdAt)],
 );
 
 export type PanelRow = typeof panels.$inferSelect;

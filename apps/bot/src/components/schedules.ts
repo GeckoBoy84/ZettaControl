@@ -29,7 +29,7 @@ export const schedulesHandler: ComponentHandler = {
 			case 'run':
 				await updateMessage(interaction, async () => {
 					await ctx.client.runSchedule(serverId, scheduleId);
-						recordAudit(ctx.panel, serverId, interaction.user.id, 'schedule.run', scheduleId);
+					recordAudit({ panel: ctx.panel, serverId, userId: interaction.user.id, action: 'schedule.run', detail: scheduleId });
 					return renderSchedules(ctx, `▶️ Schedule started by <@${interaction.user.id}>.`);
 				});
 				return;

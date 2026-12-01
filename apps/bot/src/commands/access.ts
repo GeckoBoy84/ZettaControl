@@ -12,6 +12,7 @@ import {
 	setManagerRoleIds,
 	type Actor,
 } from '../lib/access.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { truncate } from '../lib/format.ts';
 import { findCopies } from '../lib/panel-copies.ts';
 import { embed, UserFacingError } from '../lib/replies.ts';
@@ -167,6 +168,15 @@ export const accessCommand: Command = {
 					.returning();
 				const grant = removed[0];
 				if (!grant) throw new UserFacingError(`<@&${role.id}> has no grant for that on **${panel.name}**. See \`/access list\`.`);
+					recordAudit({
+						panel,
+						serverId: serverId === ALL_SERVERS ? undefined : serverId,
+						userId: actor.userId,
+						action: 'access.revoke',
+						detail: `<@&${role.id}> on ${serverId === ALL_SERVERS ? 'all servers' : (grant.serverName ?? serverId)}`,
+						before: ACCESS_LEVEL_LABELS[grant.level],
+						after: 'No access',
+					});
 
 				await interaction.reply({
 					flags: MessageFlags.Ephemeral,
@@ -215,7 +225,17 @@ export const accessCommand: Command = {
 
 				const current = await managerRoleIds(actor.guildId);
 				const isManagerRole = current.includes(role.id);
-				await setManagerRoleIds(actor.guildId, isManagerRole ? current.filter((id) => id !== role.id) : [...current, role.id]);
+				const next = isManagerRole ? current.filter((id) => id !== role.id) : [...current, role.id];
+					await setManagerRoleIds(actor.guildId, next);
+					const describeRoles = (ids: string[]) => (ids.length ? ids.map((id) => `<@&${id}>`).join(', ') : 'No manager roles');
+					recordAudit({
+						guildId: actor.guildId,
+						userId: actor.userId,
+						action: 'access.managers',
+						detail: `${isManagerRole ? 'Removed' : 'Added'} <@&${role.id}>`,
+						before: describeRoles(current),
+						after: describeRoles(next),
+					});
 
 				await interaction.reply({
 					flags: MessageFlags.Ephemeral,
