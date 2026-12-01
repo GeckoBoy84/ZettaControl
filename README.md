@@ -9,7 +9,7 @@ Built and hosted by [Zettako](https://zettako.net). Formerly PteroControl: v2 is
 - Link panels with a modal. API keys never touch chat and are stored encrypted (AES-256-GCM).
 - One click setup for Zettako; auto-detection for every other panel.
 - Panels for **just you** (usable in DMs and any server, including as a user-installed app) or for a **whole Discord server**.
-- Role based access for server panels: Manage Server is a manager by default, `/access managers` adds manager roles, and `/access grant` gives any role View, Power or Full access to a whole panel or to single game servers.
+- Role based access for server panels: Manage Server is a manager by default, `/access managers` adds manager roles, and `/access grant` gives any role View, Power or Full access to a whole panel or to single game servers. Picking a personal panel there copies it to the Discord server first, after a confirm. Whoever linked a server panel can always remove it, and removing a personal panel offers to remove its copies too.
 - `/server view`: live CPU, memory, disk, network and uptime with start, restart, stop, kill and console command buttons.
 - Panel depth from the server view's **More** menu or `/server <section>`: backups (create, restore, download, delete), files (browse, read, edit, download), schedules (run now), databases (connection details, show or rotate the password), network, subusers and startup variables. Each panel shows only what its API supports.
 - `/console open`: streams a server's console into a private thread. Send commands with a button, or by typing in the thread with `CONSOLE_TYPED_COMMANDS=true`.

@@ -17,6 +17,7 @@ import { consoleHandler } from './components/console.ts';
 import { databasesHandler } from './components/databases.ts';
 import { feedbackHandler } from './components/feedback.ts';
 import { filesHandler } from './components/files.ts';
+import { panelCopyHandler } from './components/panel-copy.ts';
 import { panelLinkHandler } from './components/panel-link.ts';
 import { schedulesHandler } from './components/schedules.ts';
 import { serverViewHandler } from './components/server-view.ts';
@@ -43,6 +44,7 @@ export const commands: Command[] = [
 ];
 const componentHandlers: ComponentHandler[] = [
 	panelLinkHandler,
+	panelCopyHandler,
 	serverViewHandler,
 	backupsHandler,
 	filesHandler,

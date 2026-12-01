@@ -13,38 +13,75 @@ import {
 	type Actor,
 } from '../lib/access.ts';
 import { truncate } from '../lib/format.ts';
-import { clientFor } from '../lib/panels.ts';
+import { findCopies } from '../lib/panel-copies.ts';
 import { embed, UserFacingError } from '../lib/replies.ts';
-import { guildSlashCommand, managedPanelAutocomplete, panelServerAutocomplete } from './shared.ts';
+import { grantRole, grantTarget, renderCopyPrompt } from '../components/panel-copy.ts';
+import { guildSlashCommand, panelChoiceName, panelServerAutocomplete } from './shared.ts';
 
 const isGuildPanel = (panel: PanelRow) => panel.scope === 'guild';
 
 // Autocomplete value for the hint shown when there is nothing to pick, so Discord does not show an empty list.
 const NO_PANEL = 'none';
-const NO_GUILD_PANELS = 'Role access only works on server panels. Link one with `/panel add for:This Discord server`. Personal panels are only ever yours.';
-
-async function requireManagedGuildPanel(actor: Actor, panelId: string): Promise<PanelRow> {
-	if (!actor.isManager) throw notManager();
-	const rows = await managedPanels(actor);
-	const panel = rows.find((row) => row.id === panelId && isGuildPanel(row));
-	if (!panel) {
-		throw new UserFacingError(panelId === NO_PANEL || !rows.some(isGuildPanel) ? NO_GUILD_PANELS : 'Pick one of this server\'s panels from the list.');
-	}
-	return panel;
-}
+const NO_PANELS = 'Role access only works on server panels. Link one with `/panel add for:This Discord server`, or link a personal one and pick it in `/access grant` to copy it here.';
 
 function notManager(): UserFacingError {
 	return new UserFacingError('Only panel managers can change access: members with Manage Server, or a manager role set with `/access managers`.');
 }
 
-function target(grant: { serverId: string; serverName: string | null }): string {
-	return grant.serverId === ALL_SERVERS ? 'all servers' : `**${grant.serverName ?? grant.serverId}**`;
+/**
+ * Panels a manager can pick. Grants also offer their own personal panels, which get copied
+ * to this server on confirm, unless a copy is already here (then the copy is listed).
+ */
+async function pickablePanels(actor: Actor, includePersonal: boolean): Promise<PanelRow[]> {
+	if (!actor.isManager || !actor.guildId) return [];
+	const rows = await managedPanels(actor);
+	const guildPanels = rows.filter(isGuildPanel);
+	if (!includePersonal) return guildPanels;
+
+	const guildPanelIds = new Set(guildPanels.map((panel) => panel.id));
+	const personal = [];
+	for (const panel of rows.filter((row) => !isGuildPanel(row))) {
+		const copied = (await findCopies(panel)).some((copy) => guildPanelIds.has(copy.id));
+		if (!copied) personal.push(panel);
+	}
+	return [...guildPanels, ...personal];
+}
+
+async function requirePickedPanel(actor: Actor, panelId: string, includePersonal: boolean): Promise<PanelRow> {
+	if (!actor.isManager) throw notManager();
+	const rows = await pickablePanels(actor, includePersonal);
+	const panel = rows.find((row) => row.id === panelId);
+	if (!panel) throw new UserFacingError(panelId === NO_PANEL || rows.length === 0 ? NO_PANELS : 'Pick a panel from the list.');
+	return panel;
+}
+
+function choiceName(panel: PanelRow): string {
+	return isGuildPanel(panel) ? panelChoiceName(panel) : truncate(`${panel.name} - personal, picking it copies it to this server`, 100);
+}
+
+async function panelAutocomplete(interaction: AutocompleteInteraction, actor: Actor): Promise<void> {
+	if (!actor.isManager) {
+		await interaction.respond([{ name: 'Only panel managers can change access', value: NO_PANEL }]);
+		return;
+	}
+	const rows = await pickablePanels(actor, interaction.options.getSubcommand() === 'grant');
+	if (rows.length === 0) {
+		await interaction.respond([{ name: 'No server panels yet. Link one with /panel add for:This Discord server', value: NO_PANEL }]);
+		return;
+	}
+	const query = interaction.options.getFocused().toLowerCase();
+	await interaction.respond(
+		rows
+			.filter((panel) => panel.name.toLowerCase().includes(query))
+			.slice(0, 25)
+			.map((panel) => ({ name: choiceName(panel), value: panel.id })),
+	);
 }
 
 async function serverAutocomplete(interaction: AutocompleteInteraction, actor: Actor): Promise<void> {
 	const panelId = interaction.options.getString('panel');
-	const panel = panelId && actor.isManager ? (await managedPanels(actor)).find((row) => row.id === panelId && isGuildPanel(row)) : undefined;
-	await panelServerAutocomplete(interaction, panel);
+	const rows = panelId ? await pickablePanels(actor, interaction.options.getSubcommand() === 'grant') : [];
+	await panelServerAutocomplete(interaction, rows.find((row) => row.id === panelId));
 }
 
 export const accessCommand: Command = {
@@ -88,12 +125,8 @@ export const accessCommand: Command = {
 		const actor = await resolveActor(interaction);
 		if (interaction.options.getFocused(true).name === 'server') {
 			await serverAutocomplete(interaction, actor);
-		} else if (!actor.isManager) {
-			await interaction.respond([{ name: 'Only panel managers can change access', value: NO_PANEL }]);
-		} else if ((await managedPanels(actor)).some(isGuildPanel)) {
-			await managedPanelAutocomplete(interaction, isGuildPanel);
 		} else {
-			await interaction.respond([{ name: 'No server panels yet. Link one with /panel add for:This Discord server', value: NO_PANEL }]);
+			await panelAutocomplete(interaction, actor);
 		}
 	},
 
@@ -103,33 +136,28 @@ export const accessCommand: Command = {
 
 		switch (interaction.options.getSubcommand()) {
 			case 'grant': {
-				const panel = await requireManagedGuildPanel(actor, interaction.options.getString('panel', true));
-				const role = interaction.options.getRole('role', true);
-				const level = interaction.options.getString('level', true) as AccessLevel;
-				const serverId = interaction.options.getString('server') ?? ALL_SERVERS;
+				const panel = await requirePickedPanel(actor, interaction.options.getString('panel', true), true);
+				const request = {
+					roleId: interaction.options.getRole('role', true).id,
+					level: interaction.options.getString('level', true) as AccessLevel,
+					serverId: interaction.options.getString('server') ?? ALL_SERVERS,
+				};
 
-				// Checking the server exists also gives a friendly name for /access list.
-				const serverName = serverId === ALL_SERVERS ? null : (await clientFor(panel).getServer(serverId)).name;
-
-				await db
-					.insert(roleGrants)
-					.values({ panelId: panel.id, roleId: role.id, serverId, serverName, level, createdBy: actor.userId })
-					.onConflictDoUpdate({ target: [roleGrants.panelId, roleGrants.roleId, roleGrants.serverId], set: { level, serverName } });
+				if (!isGuildPanel(panel)) {
+					await interaction.reply(await renderCopyPrompt(panel, request));
+					return;
+				}
 
 				await interaction.reply({
 					flags: MessageFlags.Ephemeral,
 					allowedMentions: { parse: [] },
-					embeds: [
-						embed().setDescription(
-							`<@&${role.id}> now has **${ACCESS_LEVEL_LABELS[level]}** access (${ACCESS_LEVEL_DESCRIPTIONS[level]}) to ${target({ serverId, serverName })} on **${panel.name}**.`,
-						),
-					],
+					embeds: [embed().setDescription(await grantRole(panel, request, actor.userId))],
 				});
 				return;
 			}
 
 			case 'revoke': {
-				const panel = await requireManagedGuildPanel(actor, interaction.options.getString('panel', true));
+				const panel = await requirePickedPanel(actor, interaction.options.getString('panel', true), false);
 				const role = interaction.options.getRole('role', true);
 				const serverId = interaction.options.getString('server') ?? ALL_SERVERS;
 
@@ -143,7 +171,7 @@ export const accessCommand: Command = {
 				await interaction.reply({
 					flags: MessageFlags.Ephemeral,
 					allowedMentions: { parse: [] },
-					embeds: [embed().setDescription(`Removed <@&${role.id}>'s access to ${target(grant)} on **${panel.name}**.`)],
+					embeds: [embed().setDescription(`Removed <@&${role.id}>'s access to ${grantTarget(grant)} on **${panel.name}**.`)],
 				});
 				return;
 			}
@@ -160,7 +188,7 @@ export const accessCommand: Command = {
 				const panelBlocks = guildPanels.map((panel) => {
 					const lines = grants
 						.filter((grant) => grant.panelId === panel.id)
-						.map((grant) => `<@&${grant.roleId}> ${ACCESS_LEVEL_LABELS[grant.level]} on ${target(grant)}`);
+						.map((grant) => `<@&${grant.roleId}> ${ACCESS_LEVEL_LABELS[grant.level]} on ${grantTarget(grant)}`);
 					return `**${panel.name}**\n${lines.length ? lines.join('\n') : 'Managers only'}`;
 				});
 				if (panelBlocks.length === 0) panelBlocks.push('No server panels yet. Link one with `/panel add for:This Discord server`.');

@@ -1,16 +1,13 @@
 import { MessageFlags } from 'discord.js';
-import { eq } from 'drizzle-orm';
 import { PANEL_KIND_LABELS } from '@zettako/panels';
 import { brand, zettako } from '../brand.ts';
-import { db } from '../db/client.ts';
-import { panels } from '../db/schema.ts';
-import { emit } from '../hooks.ts';
+import { renderRemovePrompt } from '../components/panel-copy.ts';
 import type { Command } from '../interactions.ts';
-import { ACCESS_LEVEL_LABELS, accessiblePanels, managedPanels, resolveActor } from '../lib/access.ts';
-import { forgetClient } from '../lib/panels.ts';
+import { ACCESS_LEVEL_LABELS, accessiblePanels, removablePanels, resolveActor } from '../lib/access.ts';
+import { findCopies, unlinkPanel } from '../lib/panel-copies.ts';
 import { embed, UserFacingError } from '../lib/replies.ts';
 import { renderLinkPrompt } from '../views/link-panel.ts';
-import { managedPanelAutocomplete, slashCommand } from './shared.ts';
+import { panelChoiceName, slashCommand } from './shared.ts';
 
 export const panelCommand: Command = {
 	data: slashCommand('panel', 'Link and manage your panels')
@@ -34,7 +31,14 @@ export const panelCommand: Command = {
 		),
 
 	async autocomplete(interaction) {
-		await managedPanelAutocomplete(interaction);
+		const query = interaction.options.getFocused().toLowerCase();
+		const rows = await removablePanels(await resolveActor(interaction));
+		await interaction.respond(
+			rows
+				.filter((panel) => panel.name.toLowerCase().includes(query))
+				.slice(0, 25)
+				.map((panel) => ({ name: panelChoiceName(panel), value: panel.id })),
+		);
 	},
 
 	async execute(interaction) {
@@ -74,12 +78,19 @@ export const panelCommand: Command = {
 
 			case 'remove': {
 				const panelId = interaction.options.getString('panel', true);
-				const panel = (await managedPanels(actor)).find((row) => row.id === panelId);
-				if (!panel) throw new UserFacingError('Pick a panel from the list. You can only remove your own panels, or this server\'s if you are a panel manager.');
+				const panel = (await removablePanels(actor)).find((row) => row.id === panelId);
+				if (!panel) {
+					throw new UserFacingError('Pick a panel from the list. You can remove your own panels, this server\'s panels you linked, or any of this server\'s if you are a panel manager.');
+				}
 
-				await db.delete(panels).where(eq(panels.id, panel.id));
-				forgetClient(panel.id);
-				emit('onPanelUnlinked', { kind: panel.kind, scope: panel.scope });
+				const copies = await findCopies(panel);
+				if (copies.length > 0) {
+					const guildName = (guildId: string) => interaction.client.guilds.cache.get(guildId)?.name ?? `A Discord server the bot is no longer in (${guildId})`;
+					await interaction.reply(renderRemovePrompt(panel, copies, guildName));
+					return;
+				}
+
+				await unlinkPanel(panel);
 				await interaction.reply({
 					flags: MessageFlags.Ephemeral,
 					embeds: [embed().setDescription(`Unlinked **${panel.name}** and deleted its stored key and role access. You may also want to delete the key on the panel itself.`)],

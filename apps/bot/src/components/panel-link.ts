@@ -160,7 +160,7 @@ export async function savePanel(options: SavePanelOptions): Promise<EmbedBuilder
 				serverLine,
 				'',
 				'Try `/server view` and start typing a server name.',
-				scope === 'guild' ? 'Use `/panel access` to let roles use it. Members with Manage Server always can.' : '',
+				scope === 'guild' ? 'Use `/access grant` to let roles use it. Panel managers always can.' : '',
 			]
 				.filter(Boolean)
 				.join('\n'),

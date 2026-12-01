@@ -120,3 +120,18 @@ export async function managedPanels(actor: Actor): Promise<PanelRow[]> {
 		.where(guildId ? or(own, and(eq(panels.scope, 'guild'), eq(panels.ownerId, guildId))) : own)
 		.orderBy(panels.name);
 }
+
+/**
+ * Panels the actor may unlink: the ones they manage, plus this server's panels they linked
+ * themselves, so nobody's API key stays in a server after they stop being a manager.
+ */
+export async function removablePanels(actor: Actor): Promise<PanelRow[]> {
+	const own = and(eq(panels.scope, 'user'), eq(panels.ownerId, actor.userId));
+	if (!actor.guildId) return db.select().from(panels).where(own).orderBy(panels.name);
+	const guild = and(eq(panels.scope, 'guild'), eq(panels.ownerId, actor.guildId));
+	return db
+		.select()
+		.from(panels)
+		.where(or(own, actor.isManager ? guild : and(guild, eq(panels.createdBy, actor.userId))))
+		.orderBy(panels.name);
+}
