@@ -2,6 +2,7 @@ import { LabelBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'di
 import { resolveServer } from '../commands/shared.ts';
 import { customId, type ComponentHandler } from '../interactions.ts';
 import { truncate } from '../lib/format.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { serverRef } from '../lib/panels.ts';
 import { updateMessage, UserFacingError } from '../lib/replies.ts';
 import { requireSection } from '../views/sections.ts';
@@ -40,6 +41,7 @@ export const startupHandler: ComponentHandler = {
 				const value = interaction.fields.getTextInputValue('value');
 				await updateMessage(interaction, async () => {
 					await ctx.client.setStartupVariable(serverId, key, value);
+						recordAudit(ctx.panel, serverId, interaction.user.id, 'startup.set', key);
 					return renderStartup(ctx, `✅ \`${key}\` updated by <@${interaction.user.id}>. Restart the server to use it.`);
 				});
 				return;

@@ -1,5 +1,6 @@
 import { resolveServer } from '../commands/shared.ts';
 import type { ComponentHandler } from '../interactions.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { serverRef } from '../lib/panels.ts';
 import { updateMessage } from '../lib/replies.ts';
 import { renderRunConfirm, renderSchedules, SCHEDULES_PREFIX } from '../views/schedules.ts';
@@ -28,6 +29,7 @@ export const schedulesHandler: ComponentHandler = {
 			case 'run':
 				await updateMessage(interaction, async () => {
 					await ctx.client.runSchedule(serverId, scheduleId);
+						recordAudit(ctx.panel, serverId, interaction.user.id, 'schedule.run', scheduleId);
 					return renderSchedules(ctx, `▶️ Schedule started by <@${interaction.user.id}>.`);
 				});
 				return;

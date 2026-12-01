@@ -173,7 +173,28 @@ export const panelStatsBoards = pgTable(
 	(table) => [index('panel_stats_boards_guild_idx').on(table.guildId)],
 );
 
+/** What people did on a server panel's game servers, for managers to review. See lib/audit.ts. */
+export const auditLog = pgTable(
+	'audit_log',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		panelId: uuid('panel_id')
+			.notNull()
+			.references(() => panels.id, { onDelete: 'cascade' }),
+		/** Panel server ID the action was on. */
+		serverId: text('server_id').notNull(),
+		userId: text('user_id').notNull(),
+		/** See AuditAction in lib/audit.ts. */
+		action: text('action').notNull(),
+		/** What exactly: the power action, command, file path or backup name. Never secrets or file contents. */
+		detail: text('detail'),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [index('audit_log_panel_idx').on(table.panelId, table.createdAt), index('audit_log_created_idx').on(table.createdAt)],
+);
+
 export type PanelRow = typeof panels.$inferSelect;
+export type AuditLogRow = typeof auditLog.$inferSelect;
 export type RoleGrantRow = typeof roleGrants.$inferSelect;
 export type ConsoleThreadRow = typeof consoleThreads.$inferSelect;
 export type StatusBoardRow = typeof statusBoards.$inferSelect;

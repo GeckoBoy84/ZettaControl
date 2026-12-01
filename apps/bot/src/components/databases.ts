@@ -1,6 +1,7 @@
 import { inlineCode, MessageFlags } from 'discord.js';
 import { resolveServer } from '../commands/shared.ts';
 import type { ComponentHandler } from '../interactions.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { serverRef } from '../lib/panels.ts';
 import { answerPrivately, embed, updateMessage } from '../lib/replies.ts';
 import { DATABASES_PREFIX, renderDatabase, renderDatabases } from '../views/databases.ts';
@@ -35,7 +36,11 @@ export const databasesHandler: ComponentHandler = {
 				return;
 
 			case 'reveal':
-				await answerPrivately(interaction, async () => passwordText(await ctx.client.getDatabasePassword(serverId, databaseId)));
+				await answerPrivately(interaction, async () => {
+					const password = await ctx.client.getDatabasePassword(serverId, databaseId);
+					recordAudit(ctx.panel, serverId, interaction.user.id, 'database.reveal', databaseId);
+					return passwordText(password);
+				});
 				return;
 
 			case 'rotate':
@@ -46,6 +51,7 @@ export const databasesHandler: ComponentHandler = {
 				let password: string | null = null;
 				await updateMessage(interaction, async () => {
 					password = await ctx.client.rotateDatabasePassword(serverId, databaseId);
+						recordAudit(ctx.panel, serverId, interaction.user.id, 'database.rotate', databaseId);
 					return renderDatabase(ctx, databaseId);
 				});
 				await interaction.followUp({ flags: MessageFlags.Ephemeral, embeds: [embed().setDescription(`🔑 New password set.\n${passwordText(password)}`)] });

@@ -17,6 +17,7 @@ import { assertBotCan, requireBotMember, THREAD_PERMISSIONS } from '../lib/bot-p
 import { closeConsole, consoleFor, MAX_CONSOLES_PER_GUILD, openConsole } from '../lib/consoles.ts';
 import { truncate } from '../lib/format.ts';
 import { serverRef } from '../lib/panels.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { embed, UserFacingError } from '../lib/replies.ts';
 import { SERVER_PREFIX } from '../views/sections.ts';
 import { guildSlashCommand, resolveServer, serverAutocomplete } from './shared.ts';
@@ -86,6 +87,7 @@ export const consoleCommand: Command = {
 			.values({ threadId: thread.id, guildId: guild.id, panelId: ctx.panel.id, serverId: ctx.serverId, serverName: server.name, createdBy: interaction.user.id })
 			.returning();
 		if (!row) throw new Error('Console thread insert returned nothing');
+		recordAudit(ctx.panel, ctx.serverId, interaction.user.id, 'console.open');
 
 		await thread.send({
 			embeds: [

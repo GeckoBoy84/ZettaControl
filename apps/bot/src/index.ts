@@ -6,6 +6,7 @@ import { syncCommands } from './deploy-commands.ts';
 import { env } from './env.ts';
 import { emit, loadHooks } from './hooks.ts';
 import { logger } from './logger.ts';
+import { startAuditPruning } from './lib/audit.ts';
 import { closeConsole, handleConsoleMessage, isConsoleThread, startConsoles } from './lib/consoles.ts';
 import { startMonitor } from './lib/monitor.ts';
 import { startPanelStats } from './lib/panel-stats.ts';
@@ -44,6 +45,7 @@ const client = new Client({
 client.once(Events.ClientReady, (ready) => {
 	logger.info({ user: ready.user.tag, guilds: ready.guilds.cache.size }, `${brand.name} is online`);
 	emit('onReady', ready);
+	startAuditPruning();
 	startMonitor(ready);
 	startPanelStats(ready);
 	startConsoles(ready).catch((error: unknown) => logger.error({ err: error }, 'Could not start console threads'));

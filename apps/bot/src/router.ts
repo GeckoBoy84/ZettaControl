@@ -3,6 +3,7 @@ import { aboutCommand } from './commands/about.ts';
 import { adminCommand } from './commands/admin.ts';
 import { accessCommand } from './commands/access.ts';
 import { alertsCommand } from './commands/alerts.ts';
+import { auditCommand } from './commands/audit.ts';
 import { consoleCommand } from './commands/console.ts';
 import { feedbackCommand } from './commands/feedback.ts';
 import { helpCommand } from './commands/help.ts';
@@ -32,6 +33,7 @@ export const commands: Command[] = [
 	serverCommand,
 	panelCommand,
 	accessCommand,
+	auditCommand,
 	consoleCommand,
 	statusCommand,
 	alertsCommand,

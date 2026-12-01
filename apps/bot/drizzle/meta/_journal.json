@@ -22,6 +22,13 @@
       "when": 1795037266087,
       "tag": "0002_admin_and_panel_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796119267642,
+      "tag": "0003_awesome_lord_hawal",
+      "breakpoints": true
     }
   ]
 }

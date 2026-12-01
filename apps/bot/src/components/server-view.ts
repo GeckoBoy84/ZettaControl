@@ -12,6 +12,7 @@ import type { PowerAction } from '@zettako/panels';
 import { resolveServer } from '../commands/shared.ts';
 import type { AccessLevel } from '../db/schema.ts';
 import { customId, type ComponentHandler } from '../interactions.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { embed, updateMessage } from '../lib/replies.ts';
 import { serverRef } from '../lib/panels.ts';
 import { renderSection } from '../views/render-section.ts';
@@ -53,6 +54,7 @@ export const serverViewHandler: ComponentHandler = {
 				if (!interaction.isButton() || !POWER_ACTIONS.includes(extra as PowerAction)) return;
 				await interaction.deferUpdate();
 				await client.power(serverId, extra as PowerAction);
+				recordAudit(panel, serverId, interaction.user.id, 'power', extra);
 				await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 				await interaction.editReply(await rerender(`✅ ${extra} signal sent by <@${interaction.user.id}>.`));
 				return;
@@ -80,6 +82,7 @@ export const serverViewHandler: ComponentHandler = {
 				if (!interaction.isButton()) return;
 				await interaction.deferUpdate();
 				await client.power(serverId, 'kill');
+				recordAudit(panel, serverId, interaction.user.id, 'power', 'kill');
 				await interaction.editReply({ embeds: [embed().setDescription('Kill signal sent. Press Refresh on the server view to see the new state.')], components: [] });
 				return;
 			}
@@ -106,6 +109,7 @@ export const serverViewHandler: ComponentHandler = {
 				const command = interaction.fields.getTextInputValue('command');
 				await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 				await client.sendCommand(serverId, command);
+				recordAudit(panel, serverId, interaction.user.id, 'command', command);
 				await interaction.editReply({ embeds: [embed().setDescription(`Sent:\n\`\`\`\n${command}\n\`\`\``)] });
 				return;
 			}

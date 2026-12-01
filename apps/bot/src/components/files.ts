@@ -2,6 +2,7 @@ import { LabelBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'di
 import { resolveServer } from '../commands/shared.ts';
 import { customId, type ComponentHandler } from '../interactions.ts';
 import { truncate } from '../lib/format.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { serverRef } from '../lib/panels.ts';
 import { answerPrivately, updateMessage, UserFacingError } from '../lib/replies.ts';
 import { childPath, FILES_PREFIX, loadFile, MAX_EDIT_CHARS, parentPath, pathFromMessage, renderDirectory, renderFile } from '../views/files.ts';
@@ -38,6 +39,7 @@ export const filesHandler: ComponentHandler = {
 				const file = path();
 				await answerPrivately(interaction, async () => {
 					const url = await ctx.client.getFileDownloadUrl(serverId, file);
+						recordAudit(ctx.panel, serverId, interaction.user.id, 'file.download', file);
 					return `[Download ${truncate(file, 200)}](${url})\nThe link only works for a short time. Do not share it.`;
 				});
 				return;
@@ -66,6 +68,7 @@ export const filesHandler: ComponentHandler = {
 				const content = interaction.fields.getTextInputValue('content');
 				await updateMessage(interaction, async () => {
 					await ctx.client.writeFile(serverId, file, content);
+						recordAudit(ctx.panel, serverId, interaction.user.id, 'file.save', file);
 					return renderFile(ctx, file, `✅ Saved by <@${interaction.user.id}>.`);
 				});
 				return;

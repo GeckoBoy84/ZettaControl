@@ -14,6 +14,7 @@ import { actorFromMember, atLeast, levelFor, panelAccess } from './access.ts';
 import { chunkLines, cleanConsoleLine } from './console-text.ts';
 import { ConsoleSocket } from './console-socket.ts';
 import { truncate } from './format.ts';
+import { recordAudit } from './audit.ts';
 import { clientFor } from './panels.ts';
 import { describeError } from './replies.ts';
 
@@ -168,6 +169,7 @@ export async function handleConsoleMessage(message: Message): Promise<void> {
 			return;
 		}
 		await clientFor(access.panel).sendCommand(row.serverId, truncate(command, 2_000));
+		recordAudit(access.panel, row.serverId, message.author.id, 'command', command);
 	} catch (error) {
 		await message.reply({ content: describeError(error), allowedMentions: { parse: [] } }).catch(() => undefined);
 	}

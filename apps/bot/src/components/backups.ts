@@ -1,6 +1,7 @@
 import { resolveServer } from '../commands/shared.ts';
 import type { AccessLevel } from '../db/schema.ts';
 import type { ComponentHandler } from '../interactions.ts';
+import { recordAudit } from '../lib/audit.ts';
 import { serverRef } from '../lib/panels.ts';
 import { answerPrivately, updateMessage } from '../lib/replies.ts';
 import { BACKUPS_PREFIX, findBackup, renderBackup, renderBackups } from '../views/backups.ts';
@@ -46,6 +47,7 @@ export const backupsHandler: ComponentHandler = {
 			case 'create':
 				await updateMessage(interaction, async () => {
 					const backup = await ctx.client.createBackup(serverId);
+					recordAudit(ctx.panel, serverId, interaction.user.id, 'backup.create', backup.name);
 					return renderBackups(ctx, `⏳ Started **${backup.name}**, requested by <@${interaction.user.id}>. Press Refresh to follow it.`);
 				});
 				return;
@@ -53,6 +55,7 @@ export const backupsHandler: ComponentHandler = {
 			case 'download':
 				await answerPrivately(interaction, async () => {
 					const url = await ctx.client.getBackupDownloadUrl(serverId, backupId);
+						recordAudit(ctx.panel, serverId, interaction.user.id, 'backup.download');
 					return `[Download the backup](${url})\nThe link only works for a short time. Do not share it.`;
 				});
 				return;
@@ -66,6 +69,7 @@ export const backupsHandler: ComponentHandler = {
 				await updateMessage(interaction, async () => {
 					const backup = await findBackup(ctx, backupId);
 					await ctx.client.restoreBackup(serverId, backup.id);
+					recordAudit(ctx.panel, serverId, interaction.user.id, 'backup.restore', backup.name);
 					return renderBackups(ctx, `♻️ Restoring **${backup.name}**, requested by <@${interaction.user.id}>.`);
 				});
 				return;
@@ -74,6 +78,7 @@ export const backupsHandler: ComponentHandler = {
 				await updateMessage(interaction, async () => {
 					const backup = await findBackup(ctx, backupId);
 					await ctx.client.deleteBackup(serverId, backup.id);
+					recordAudit(ctx.panel, serverId, interaction.user.id, 'backup.delete', backup.name);
 					return renderBackups(ctx, `🗑️ Deleted **${backup.name}**.`);
 				});
 				return;

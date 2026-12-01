@@ -3,6 +3,7 @@ import { brand, zettako } from '../brand.ts';
 import { accessCommand } from './access.ts';
 import { adminCommand } from './admin.ts';
 import { alertsCommand } from './alerts.ts';
+import { auditCommand } from './audit.ts';
 import { consoleCommand } from './console.ts';
 import type { Command } from '../interactions.ts';
 import { embed } from '../lib/replies.ts';
@@ -46,7 +47,7 @@ export const helpCommand: Command = {
 							'`/server view` has a **More** menu for backups, files, schedules, databases and the rest.',
 							'',
 							'**Commands**',
-							describe([serverCommand, panelCommand, accessCommand]),
+							describe([serverCommand, panelCommand, accessCommand, auditCommand]),
 							'',
 							'**Live in your channels** (needs the bot added to the server)',
 							describe([consoleCommand, statusCommand, alertsCommand, statsCommand]),
