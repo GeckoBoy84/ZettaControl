@@ -19,10 +19,17 @@ import { guildSlashCommand, managedPanelAutocomplete, panelServerAutocomplete } 
 
 const isGuildPanel = (panel: PanelRow) => panel.scope === 'guild';
 
+// Autocomplete value for the hint shown when there is nothing to pick, so Discord does not show an empty list.
+const NO_PANEL = 'none';
+const NO_GUILD_PANELS = 'Role access only works on server panels. Link one with `/panel add for:This Discord server`. Personal panels are only ever yours.';
+
 async function requireManagedGuildPanel(actor: Actor, panelId: string): Promise<PanelRow> {
 	if (!actor.isManager) throw notManager();
-	const panel = (await managedPanels(actor)).find((row) => row.id === panelId && isGuildPanel(row));
-	if (!panel) throw new UserFacingError('Pick one of this server\'s panels from the list.');
+	const rows = await managedPanels(actor);
+	const panel = rows.find((row) => row.id === panelId && isGuildPanel(row));
+	if (!panel) {
+		throw new UserFacingError(panelId === NO_PANEL || !rows.some(isGuildPanel) ? NO_GUILD_PANELS : 'Pick one of this server\'s panels from the list.');
+	}
 	return panel;
 }
 
@@ -81,10 +88,12 @@ export const accessCommand: Command = {
 		const actor = await resolveActor(interaction);
 		if (interaction.options.getFocused(true).name === 'server') {
 			await serverAutocomplete(interaction, actor);
-		} else if (actor.isManager) {
+		} else if (!actor.isManager) {
+			await interaction.respond([{ name: 'Only panel managers can change access', value: NO_PANEL }]);
+		} else if ((await managedPanels(actor)).some(isGuildPanel)) {
 			await managedPanelAutocomplete(interaction, isGuildPanel);
 		} else {
-			await interaction.respond([]);
+			await interaction.respond([{ name: 'No server panels yet. Link one with /panel add for:This Discord server', value: NO_PANEL }]);
 		}
 	},
 
